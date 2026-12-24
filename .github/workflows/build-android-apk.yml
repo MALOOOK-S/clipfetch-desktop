@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main, master ]
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -17,14 +20,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+          java-version: 21
 
       - name: Install dependencies and build web UI
         run: |
@@ -37,12 +37,25 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Accept Android SDK licenses and build Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload Clipfetch APK
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Clipfetch-Android-2.0.0.apk
+
+      - name: Upload Clipfetch APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Clipfetch-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Clipfetch-Android-2.0.0.apk
+
+      - name: Attach APK to v2.0.0 Release if it exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v2.0.0 Clipfetch-Android-2.0.0.apk --clobber || true
