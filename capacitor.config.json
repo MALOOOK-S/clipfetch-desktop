@@ -1,0 +1,13 @@
+{
+  "appId": "com.clipfetch.app",
+  "appName": "Clipfetch",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#120c18",
+    "allowMixedContent": true
+  }
+}

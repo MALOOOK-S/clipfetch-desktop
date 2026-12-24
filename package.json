@@ -1,0 +1,68 @@
+{
+  "name": "clipfetch-desktop",
+  "productName": "Clipfetch",
+  "version": "2.0.0",
+  "description": "Clipfetch Desktop — Fast local media downloader powered by yt-dlp and FFmpeg",
+  "author": "Clipfetch",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev:vite": "vite",
+    "dev": "concurrently -k \"npm run dev:vite\" \"wait-on http://localhost:5173 && node -e \\\"const {spawn}=require('child_process');const p=spawn(require('electron'),['.'],{stdio:'inherit',env:{...process.env,CLIPFETCH_DEV_URL:'http://localhost:5173'}});p.on('exit',c=>process.exit(c??0))\\\"\"",
+    "build": "vite build",
+    "build:exe": "npm run build && electron-builder --win portable",
+    "build:installer": "npm run build && electron-builder --win nsis",
+    "build:all": "npm run build && electron-builder --win nsis portable",
+    "start": "electron ."
+  },
+  "build": {
+    "appId": "com.clipfetch.desktop",
+    "productName": "Clipfetch",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Clipfetch",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Clipfetch-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Clipfetch-Desktop-${version}.exe"
+    }
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "^37.10.3",
+    "electron-builder": "^26.18.0",
+    "vite": "^8.4.6",
+    "wait-on": "^9.5.1"
+  }
+}

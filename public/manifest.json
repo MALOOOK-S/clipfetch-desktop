@@ -1,0 +1,24 @@
+{
+  "name": "Clipfetch — Media Downloader",
+  "short_name": "Clipfetch",
+  "description": "Download video, audio, and entire playlists with live scenes, 72 languages, and Arcade mini-games.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#120c18",
+  "theme_color": "#c7e538",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
