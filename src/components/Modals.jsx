@@ -265,6 +265,20 @@ export function ProfileModal({ settings, onSave, onSettingsReplaced, onPickDir, 
   const [busy, setBusy] = useState(false);
   const [waitingBrowser, setWaitingBrowser] = useState(false);
 
+  React.useEffect(() => {
+    if (!window.clipfetch?.onAuthSyncTimeout) return undefined;
+    return window.clipfetch.onAuthSyncTimeout((payload) => {
+      setWaitingBrowser(false);
+      setAuthError(payload?.message || 'Browser sign-in timed out. Please try again.');
+    });
+  }, []);
+
+  const handleCancelBrowserAuth = async () => {
+    setWaitingBrowser(false);
+    await window.clipfetch?.cancelBrowserAuth?.();
+    onToast('Cancelled browser sign-in.');
+  };
+
   const [siteUrl, setSiteUrl] = useState(settings.siteUrl || 'https://clipfetch1.ai.studio');
   const [clientId, setClientId] = useState(settings.googleClientId || '');
   const [template, setTemplate] = useState(settings.filenameTemplate || '%(title)s [%(id)s].%(ext)s');
@@ -449,11 +463,21 @@ export function ProfileModal({ settings, onSave, onSettingsReplaced, onPickDir, 
             )}
 
             {waitingBrowser && (
-              <div className="cf-alert cf-alert-success" style={{ margin: 0, maxWidth: '100%' }}>
-                <Loader2 size={15} className="spin" />
-                <span style={{ fontSize: 12.5 }}>
-                  Waiting for Google Sign-In in your browser... Finish there and Clipfetch will sync automatically!
-                </span>
+              <div className="cf-alert cf-alert-success" style={{ margin: 0, maxWidth: '100%', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <Loader2 size={15} className="spin" />
+                  <span style={{ fontSize: 12.5 }}>
+                    Waiting for Google Sign-In in your browser...
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="cf-pill-btn"
+                  style={{ height: 28, padding: '0 10px', fontSize: 11.5 }}
+                  onClick={handleCancelBrowserAuth}
+                >
+                  Cancel
+                </button>
               </div>
             )}
 
@@ -475,6 +499,23 @@ export function ProfileModal({ settings, onSave, onSettingsReplaced, onPickDir, 
               Open Browser & Sign In with Google
               <ExternalLink size={14} />
             </button>
+
+            {waitingBrowser && (
+              <div className="cf-alert cf-alert-success" style={{ margin: 0, maxWidth: '100%', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <Loader2 size={15} className="spin" />
+                  <span style={{ fontSize: 12.5 }}>Waiting for Google Sign-In in your browser...</span>
+                </div>
+                <button
+                  type="button"
+                  className="cf-pill-btn"
+                  style={{ height: 28, padding: '0 10px', fontSize: 11.5 }}
+                  onClick={handleCancelBrowserAuth}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
 
             <div className="cf-divider"><span>Optional: Direct Desktop Google OAuth 2.0</span></div>
 

@@ -85,8 +85,59 @@ export default function WebSyncView({
             <Globe size={18} style={{ color: 'var(--accent)' }} />
             Linked Google AI Studio Site
           </h3>
-          <span className="cf-badge cf-badge-accent">Live Companion</span>
+          <span className="cf-badge cf-badge-accent">
+            {settings.signedIn ? `Signed in (${settings.authProvider || 'google'})` : 'Live Companion'}
+          </span>
         </div>
+
+        {settings.signedIn && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: 12,
+              marginBottom: 14,
+              borderRadius: 12,
+              background: 'rgba(199,229,56,0.09)',
+              border: '1px solid rgba(199,229,56,0.28)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {settings.profileAvatar ? (
+                <img
+                  src={settings.profileAvatar}
+                  alt=""
+                  style={{ width: 36, height: 36, borderRadius: '999px', objectFit: 'cover' }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: '999px',
+                    background: 'rgba(199,229,56,0.2)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontWeight: 800,
+                    color: 'var(--accent)',
+                  }}
+                >
+                  {(settings.profileName || 'U').slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{settings.profileName}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {settings.profileEmail} · Synced via {settings.authProvider || 'google'}
+                </div>
+              </div>
+            </div>
+            <span className="cf-badge cf-badge-accent">Connected</span>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
           <input
@@ -146,7 +197,7 @@ export default function WebSyncView({
           </div>
         </div>
 
-        <label className="cf-field-label">Paste Sync JSON from another Clipfetch Web / Desktop device:</label>
+        <label className="cf-field-label">Paste V2 Sync JSON from your website&rsquo;s /desktop-app page:</label>
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
           <textarea
             className="cf-text-field cf-mono"

@@ -12,28 +12,72 @@ if (process.platform === 'win32') {
 
 let mainWindow = null;
 let authCallbackServer = null;
+let authCallbackTimer = null;
 
-function openInBrowserWithAuthCallback(targetUrl) {
-  const baseUrl = /^https?:\/\//i.test(String(targetUrl || ''))
-    ? String(targetUrl).trim()
-    : store.loadSettings().siteUrl || 'https://clipfetch1.ai.studio';
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-  // Close any previous pending callback server
+function isSafeHttpUrl(val) {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!/^https?:\/\/\S+/i.test(trimmed)) return false;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function cancelBrowserAuth() {
+  if (authCallbackTimer) {
+    clearTimeout(authCallbackTimer);
+    authCallbackTimer = null;
+  }
   if (authCallbackServer) {
     try {
       authCallbackServer.close();
     } catch {}
     authCallbackServer = null;
+    return { cancelled: true };
   }
+  return { cancelled: false };
+}
+
+function openInBrowserWithAuthCallback(targetUrl) {
+  const baseUrl = isSafeHttpUrl(targetUrl)
+    ? String(targetUrl).trim()
+    : store.loadSettings().siteUrl || 'https://clipfetch1.ai.studio';
+
+  let baseOrigin = 'https://clipfetch1.ai.studio';
+  try {
+    baseOrigin = new URL(baseUrl).origin;
+  } catch {}
+  const allowedOrigins = new Set(['https://clipfetch1.ai.studio', baseOrigin]);
+
+  // Close any previous pending callback server
+  cancelBrowserAuth();
 
   const state = crypto.randomBytes(16).toString('hex');
 
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      // Allow CORS from the user's Clipfetch Web App (e.g. clipfetch1.ai.studio)
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      const origin = req.headers.origin;
+      if (origin && allowedOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      } else if (!origin) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
@@ -51,27 +95,41 @@ function openInBrowserWithAuthCallback(targetUrl) {
       const finishWithPayload = (payload) => {
         if (payload?.error) {
           res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(`<h2>Sign in failed: ${String(payload.error).replace(/[<>&"]/g, '')}</h2>`);
+          res.end(
+            `<div style="font-family:sans-serif;text-align:center;padding:56px;background:#120c18;color:#fff;min-height:100vh;"><h2>Sign in failed: ${escapeHtml(payload.error)}</h2></div>`
+          );
           return;
         }
-        if (!payload || payload.state !== state) {
-          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end('<h2>Invalid sync state. Please try signing in again from Clipfetch Desktop.</h2>');
+        if (!payload || typeof payload.state !== 'string' || payload.state !== state) {
+          if (req.method === 'POST') {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Invalid sync state' }));
+          } else {
+            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(
+              '<div style="font-family:sans-serif;text-align:center;padding:56px;background:#120c18;color:#fff;min-height:100vh;"><h2>Invalid sync state. Please try signing in again from Clipfetch Desktop.</h2></div>'
+            );
+          }
           return;
         }
         try {
+          const safeAvatar = isSafeHttpUrl(payload.profileAvatar || payload.avatar)
+            ? String(payload.profileAvatar || payload.avatar).trim().slice(0, 500)
+            : '';
+          const provider = payload.authProvider === 'email' ? 'email' : 'google';
           const settingsPatch = {
             signedIn: true,
-            authProvider: payload.authProvider || 'google',
+            authProvider: provider,
             profileName: String(payload.profileName || payload.name || 'Google User').slice(0, 120),
             profileEmail: String(payload.profileEmail || payload.email || '').slice(0, 160),
-            profileAvatar: String(payload.profileAvatar || payload.avatar || '').slice(0, 500),
+            profileAvatar: safeAvatar,
           };
+
           let result;
           if (payload.settings || payload.history) {
             result = store.importFullState({
               settings: { ...(payload.settings || {}), ...settingsPatch },
-              history: payload.history,
+              history: Array.isArray(payload.history) ? payload.history : undefined,
             });
           } else {
             result = { settings: store.saveSettings(settingsPatch), history: store.loadHistory() };
@@ -93,15 +151,15 @@ function openInBrowserWithAuthCallback(targetUrl) {
             );
           }
 
-          setTimeout(() => {
-            try {
-              server.close();
-            } catch {}
-            if (authCallbackServer === server) authCallbackServer = null;
-          }, 500);
+          setTimeout(() => cancelBrowserAuth(), 500);
         } catch (err) {
-          res.writeHead(500);
-          res.end(String(err.message));
+          if (req.method === 'POST') {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: String(err.message) }));
+          } else {
+            res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(`<h2>Error: ${escapeHtml(err.message)}</h2>`);
+          }
         }
       };
 
@@ -115,11 +173,11 @@ function openInBrowserWithAuthCallback(targetUrl) {
           try {
             finishWithPayload(JSON.parse(body));
           } catch {
-            res.writeHead(400);
-            res.end('Invalid JSON');
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Invalid JSON' }));
           }
         });
-      } else {
+      } else if (req.method === 'GET') {
         finishWithPayload({
           state: u.searchParams.get('state'),
           error: u.searchParams.get('error'),
@@ -128,6 +186,9 @@ function openInBrowserWithAuthCallback(targetUrl) {
           profileAvatar: u.searchParams.get('avatar'),
           authProvider: u.searchParams.get('provider') || 'google',
         });
+      } else {
+        res.writeHead(405);
+        res.end('Method Not Allowed');
       }
     });
 
@@ -148,12 +209,14 @@ function openInBrowserWithAuthCallback(targetUrl) {
       resolve({ opened: true, browser: true, url: finalUrl, callbackUrl });
     });
 
-    // Auto-stop listener after 5 minutes
-    setTimeout(() => {
-      try {
-        server.close();
-      } catch {}
-      if (authCallbackServer === server) authCallbackServer = null;
+    // Auto-stop listener after 5 minutes and inform renderer cleanly
+    authCallbackTimer = setTimeout(() => {
+      cancelBrowserAuth();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('auth:syncTimeout', {
+          message: 'Browser sign-in timed out after 5 minutes. Please try again.',
+        });
+      }
     }, 300000);
   });
 }
@@ -394,6 +457,7 @@ function registerIpc() {
     })
   );
   ipcMain.handle('web:openCompanion', async (_e, url) => openInBrowserWithAuthCallback(url));
+  ipcMain.handle('auth:cancelBrowser', () => cancelBrowserAuth());
   ipcMain.handle('auth:googleOAuth', async (_e, clientId) => runGoogleOAuthLoopback(clientId));
 
   ipcMain.handle('media:fetchInfo', async (_e, { url, mode }) => {

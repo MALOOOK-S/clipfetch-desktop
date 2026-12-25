@@ -135,10 +135,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Listen to automatic auth sync callback when signing in via default browser
+  // Listen to automatic auth sync callback & timeout when signing in via default browser
   useEffect(() => {
-    if (!window.clipfetch?.onAuthSynced) return undefined;
-    return window.clipfetch.onAuthSynced((payload) => {
+    const offSync = window.clipfetch?.onAuthSynced?.((payload) => {
       if (payload?.settings) {
         setSettings((prev) => ({ ...prev, ...payload.settings }));
       }
@@ -150,6 +149,13 @@ export default function App() {
         `Signed in via browser as ${payload?.settings?.profileName || payload?.settings?.profileEmail || 'Google User'}!`
       );
     });
+    const offTimeout = window.clipfetch?.onAuthSyncTimeout?.((payload) => {
+      showToast(payload?.message || 'Browser sign-in timed out. Please try again.');
+    });
+    return () => {
+      offSync?.();
+      offTimeout?.();
+    };
   }, [showToast]);
 
   // Listen to live yt-dlp progress events

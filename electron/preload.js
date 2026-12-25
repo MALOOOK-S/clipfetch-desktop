@@ -37,11 +37,17 @@ contextBridge.exposeInMainWorld('clipfetch', {
   authSignInLocal: (data) => ipcRenderer.invoke('auth:signin', data),
   authSignOut: () => ipcRenderer.invoke('auth:signout'),
   openWebCompanion: (url) => ipcRenderer.invoke('web:openCompanion', url),
+  cancelBrowserAuth: () => ipcRenderer.invoke('auth:cancelBrowser'),
   startGoogleOAuth: (clientId) => ipcRenderer.invoke('auth:googleOAuth', clientId),
   onAuthSynced: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('auth:synced', handler);
     return () => ipcRenderer.removeListener('auth:synced', handler);
+  },
+  onAuthSyncTimeout: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('auth:syncTimeout', handler);
+    return () => ipcRenderer.removeListener('auth:syncTimeout', handler);
   },
 
   // OS helpers

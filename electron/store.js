@@ -306,26 +306,117 @@ function exportFullState() {
   };
 }
 
+function isSafeHttpUrl(val) {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!/^https?:\/\/\S+/i.test(trimmed)) return false;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function mergeArcadeScores(currentScores = {}, incomingScores = {}) {
+  const cur = currentScores || {};
+  const inc = incomingScores || {};
+  const maxKey = (k) => Math.max(Number(cur[k] || 0) || 0, Number(inc[k] || 0) || 0);
+  const curMem = Number(cur.memory || 0) || 0;
+  const incMem = Number(inc.memory || 0) || 0;
+  let memory = curMem;
+  if (incMem > 0 && (curMem === 0 || incMem < curMem)) {
+    memory = incMem;
+  }
+  return {
+    snake: maxKey('snake'),
+    flappy: maxKey('flappy'),
+    breakout: maxKey('breakout'),
+    g2048: maxKey('g2048'),
+    memory,
+    tttWins: maxKey('tttWins'),
+  };
+}
+
+function sanitizeIncomingSettings(incomingSettings = {}, currentSettings) {
+  const s = incomingSettings && typeof incomingSettings === 'object' ? incomingSettings : {};
+  // Never accept passwords, session tokens, secrets, or sensitive local paths from sync payloads
+  const allowedKeys = [
+    'signedIn',
+    'authProvider',
+    'profileName',
+    'profileEmail',
+    'profileAvatar',
+    'lang',
+    'theme',
+    'scene',
+    'defaultContainer',
+    'defaultVideoQuality',
+    'defaultAudioFormat',
+    'defaultAudioBitrate',
+    'embedSubtitles',
+    'subtitleLang',
+    'sponsorBlock',
+    'siteUrl',
+    'downloadDir',
+  ];
+  const clean = {};
+  for (const key of allowedKeys) {
+    if (s[key] !== undefined) clean[key] = s[key];
+  }
+
+  if (clean.profileAvatar !== undefined) {
+    clean.profileAvatar = isSafeHttpUrl(clean.profileAvatar) ? clean.profileAvatar.trim().slice(0, 500) : '';
+  }
+  if (clean.siteUrl !== undefined && !isSafeHttpUrl(clean.siteUrl)) {
+    clean.siteUrl = currentSettings.siteUrl;
+  }
+  if (clean.downloadDir !== undefined) {
+    const validDir =
+      typeof clean.downloadDir === 'string' &&
+      clean.downloadDir.trim().length > 0 &&
+      fs.existsSync(clean.downloadDir);
+    clean.downloadDir = validDir ? clean.downloadDir : currentSettings.downloadDir;
+  } else {
+    clean.downloadDir = currentSettings.downloadDir;
+  }
+
+  if (clean.profileName !== undefined) clean.profileName = String(clean.profileName || '').slice(0, 120);
+  if (clean.profileEmail !== undefined) clean.profileEmail = String(clean.profileEmail || '').slice(0, 160);
+  if (s.arcadeScores && typeof s.arcadeScores === 'object') {
+    clean.arcadeScores = mergeArcadeScores(currentSettings.arcadeScores, s.arcadeScores);
+  }
+  return clean;
+}
+
 function importFullState(payload) {
   if (!payload || typeof payload !== 'object') {
     throw new Error('Invalid sync data.');
   }
-  const incomingSettings = payload.settings || {};
-  const merged = saveSettings({
-    ...incomingSettings,
-    // Preserve valid local downloadDir if imported dir doesn't exist
-    downloadDir:
-      incomingSettings.downloadDir && fs.existsSync(incomingSettings.downloadDir)
-        ? incomingSettings.downloadDir
-        : loadSettings().downloadDir,
-  });
+  const current = loadSettings();
+  const sanitized = sanitizeIncomingSettings(payload.settings || {}, current);
+  const merged = saveSettings(sanitized);
 
   if (Array.isArray(payload.history)) {
     const existing = loadHistory();
     const map = new Map();
     for (const h of existing) map.set(h.id, h);
     for (const h of payload.history) {
-      if (h && h.id && h.url) map.set(h.id, h);
+      if (!h || typeof h !== 'object' || !h.id || !isSafeHttpUrl(h.url)) continue;
+      const safeThumb = h.thumbnail && isSafeHttpUrl(h.thumbnail) ? h.thumbnail.trim() : null;
+      map.set(String(h.id), {
+        id: String(h.id),
+        url: h.url.trim(),
+        title: String(h.title || 'Untitled Media').slice(0, 240),
+        uploader: String(h.uploader || 'Unknown').slice(0, 120),
+        thumbnail: safeThumb,
+        platform: String(h.platform || 'Web').slice(0, 60),
+        kind: ['video', 'audio', 'subtitle', 'thumbnail', 'playlist'].includes(h.kind) ? h.kind : 'video',
+        qualityLabel: String(h.qualityLabel || '').slice(0, 60),
+        status: h.status === 'failed' || h.status === 'error' ? 'failed' : 'completed',
+        timestamp: h.timestamp || new Date().toISOString(),
+        outputPath: h.outputPath || map.get(String(h.id))?.outputPath || null,
+      });
     }
     const mergedHistory = Array.from(map.values())
       .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
