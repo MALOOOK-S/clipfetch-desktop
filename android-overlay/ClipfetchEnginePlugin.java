@@ -261,6 +261,7 @@ public class ClipfetchEnginePlugin extends Plugin {
                         evt.put("eta", etaInSeconds + "s");
                     }
                     notifyListeners("downloadProgress", evt);
+                    return kotlin.Unit.INSTANCE;
                 });
 
                 // Trigger Android MediaScanner so file appears in Gallery / Music / Files
