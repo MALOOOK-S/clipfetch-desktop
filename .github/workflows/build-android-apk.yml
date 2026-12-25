@@ -42,64 +42,7 @@ jobs:
           mkdir -p android/app/src/main/java/com/clipfetch/app
           cp android-overlay/ClipfetchEnginePlugin.java android/app/src/main/java/com/clipfetch/app/
           cp android-overlay/MainActivity.java android/app/src/main/java/com/clipfetch/app/
-
-          # Patch android/app/build.gradle using Python for reliability
-          python3 - <<'PYEOF'
-          p = 'android/app/build.gradle'
-          txt = open(p, 'r', encoding='utf-8').read()
-
-          # Add abiFilters and legacy JNI packaging for youtubedl-android native binaries
-          if 'useLegacyPackaging' not in txt:
-              txt = txt.replace(
-                  'defaultConfig {',
-                  '''defaultConfig {
-        ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
-        }'''
-              )
-              txt = txt.replace(
-                  'buildTypes {',
-                  '''packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
-    buildTypes {'''
-              )
-
-          # Add youtubedl-android + ffmpeg dependencies
-          deps = '''
-    implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
-    implementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
-'''
-          if 'youtubedl-android' not in txt:
-              txt = txt.replace('dependencies {', 'dependencies {' + deps, 1)
-
-          open(p, 'w', encoding='utf-8').write(txt)
-          print('Patched', p)
-          PYEOF
-
-          # Patch AndroidManifest.xml with extractNativeLibs & storage permissions
-          python3 - <<'PYEOF'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          txt = open(p, 'r', encoding='utf-8').read()
-          if 'extractNativeLibs' not in txt:
-              txt = txt.replace(
-                  '<application',
-                  '<application\n        android:extractNativeLibs="true"\n        android:requestLegacyExternalStorage="true"\n        android:usesCleartextTraffic="true"',
-                  1
-              )
-          perms = '''    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-'''
-          if 'WRITE_EXTERNAL_STORAGE' not in txt:
-              txt = txt.replace('</manifest>', perms + '</manifest>')
-          open(p, 'w', encoding='utf-8').write(txt)
-          print('Patched', p)
-          PYEOF
+          python3 android-overlay/patch_android.py
 
       - name: Accept Android SDK licenses and build real APK
         working-directory: android
