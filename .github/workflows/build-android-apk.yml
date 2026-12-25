@@ -54,17 +54,17 @@ jobs:
 
       - name: Rename APK and show size
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Clipfetch-Android-2.0.0.apk
-          ls -lh Clipfetch-Android-2.0.0.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk Clipfetch-Android-2.0.1.apk
+          ls -lh Clipfetch-Android-2.0.1.apk
 
       - name: Upload Clipfetch APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Clipfetch-Android-APK
-          path: Clipfetch-Android-2.0.0.apk
+          path: Clipfetch-Android-2.0.1.apk
 
-      - name: Replace APK on v2.0.0 Release
+      - name: Attach APK to v2.0.1 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v2.0.0 Clipfetch-Android-2.0.0.apk --clobber
+          gh release upload v2.0.1 Clipfetch-Android-2.0.1.apk --clobber || true

@@ -1,7 +1,7 @@
 {
   "name": "clipfetch-desktop",
   "productName": "Clipfetch",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Clipfetch Desktop — Fast local media downloader powered by yt-dlp and FFmpeg",
   "author": "Clipfetch",
   "main": "electron/main.js",
