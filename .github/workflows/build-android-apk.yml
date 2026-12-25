@@ -37,16 +37,82 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Accept Android SDK licenses and build Debug APK
+      - name: Inject native yt-dlp + FFmpeg plugin (youtubedl-android)
+        run: |
+          mkdir -p android/app/src/main/java/com/clipfetch/app
+          cp android-overlay/ClipfetchEnginePlugin.java android/app/src/main/java/com/clipfetch/app/
+          cp android-overlay/MainActivity.java android/app/src/main/java/com/clipfetch/app/
+
+          # Patch android/app/build.gradle using Python for reliability
+          python3 - <<'PYEOF'
+          p = 'android/app/build.gradle'
+          txt = open(p, 'r', encoding='utf-8').read()
+
+          # Add abiFilters and legacy JNI packaging for youtubedl-android native binaries
+          if 'useLegacyPackaging' not in txt:
+              txt = txt.replace(
+                  'defaultConfig {',
+                  '''defaultConfig {
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }'''
+              )
+              txt = txt.replace(
+                  'buildTypes {',
+                  '''packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+    buildTypes {'''
+              )
+
+          # Add youtubedl-android + ffmpeg dependencies
+          deps = '''
+    implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+    implementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
+'''
+          if 'youtubedl-android' not in txt:
+              txt = txt.replace('dependencies {', 'dependencies {' + deps, 1)
+
+          open(p, 'w', encoding='utf-8').write(txt)
+          print('Patched', p)
+          PYEOF
+
+          # Patch AndroidManifest.xml with extractNativeLibs & storage permissions
+          python3 - <<'PYEOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          txt = open(p, 'r', encoding='utf-8').read()
+          if 'extractNativeLibs' not in txt:
+              txt = txt.replace(
+                  '<application',
+                  '<application\n        android:extractNativeLibs="true"\n        android:requestLegacyExternalStorage="true"\n        android:usesCleartextTraffic="true"',
+                  1
+              )
+          perms = '''    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+'''
+          if 'WRITE_EXTERNAL_STORAGE' not in txt:
+              txt = txt.replace('</manifest>', perms + '</manifest>')
+          open(p, 'w', encoding='utf-8').write(txt)
+          print('Patched', p)
+          PYEOF
+
+      - name: Accept Android SDK licenses and build real APK
         working-directory: android
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Clipfetch-Android-2.0.0.apk
+      - name: Rename APK and show size
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Clipfetch-Android-2.0.0.apk
+          ls -lh Clipfetch-Android-2.0.0.apk
 
       - name: Upload Clipfetch APK artifact
         uses: actions/upload-artifact@v4
@@ -54,8 +120,8 @@ jobs:
           name: Clipfetch-Android-APK
           path: Clipfetch-Android-2.0.0.apk
 
-      - name: Attach APK to v2.0.0 Release if it exists
+      - name: Replace APK on v2.0.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v2.0.0 Clipfetch-Android-2.0.0.apk --clobber || true
+          gh release upload v2.0.0 Clipfetch-Android-2.0.0.apk --clobber
